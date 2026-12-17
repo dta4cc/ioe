@@ -42,6 +42,8 @@ input[type=text],select{font:inherit;padding:8px 10px;border:1px solid var(--lin
 .note{color:var(--mut);font-size:14px}
 table.hist{width:100%;border-collapse:collapse;font-size:15px}
 table.hist td,table.hist th{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left}
+table.hist tr.hv{cursor:pointer}table.hist tr.hv:hover td{background:var(--chip)}
+table.hist .xem{background:var(--chip);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:3px 10px;font-size:14px;white-space:nowrap}
 /* màn thi */
 .exam{display:grid;grid-template-columns:1fr 290px;gap:16px;max-width:1240px;margin:0 auto;padding:14px}
 @media (max-width:900px){.exam{grid-template-columns:1fr}.side{order:2}}
@@ -365,8 +367,8 @@ function makeGen(k){const G=GEN[k],pick=[];const n=Math.min(...G.idx.map(i=>TEST
 let genCache=null;
 function curT(st){if(st.dang){const D=VUS[st.dang.d];return {name:`Dạng ${D.n} · ${st.dang.b>=0?D.bais[st.dang.b].ten:'10 câu ngẫu nhiên'}`,title:D.name,qs:st.dang.pick.map(([b,i])=>D.bais[b].qs[i])}}
  if(!st.gen)return TESTS[st.de];
- if(!genCache||genCache.no!==st.gen.no){const G=GEN[st.gen.k];const src=[...new Set(st.gen.pick.map(p=>p[0]))].length;
-  genCache={no:st.gen.no,name:'Đề ngẫu nhiên #'+st.gen.no,title:'trộn '+src+' đề '+(G.grp.startsWith('10 Mock')?'Mock Tests':G.grp.includes('chính thức')?'chính thức 2025–2026':'cấp xã/phường'),qs:st.gen.pick.map(([a,b])=>TESTS[a].qs[b])}}
+ if(!genCache||genCache.no!==st.gen.no||genCache.p!==st.gen.pick){const G=GEN[st.gen.k];const src=[...new Set(st.gen.pick.map(p=>p[0]))].length;
+  genCache={no:st.gen.no,p:st.gen.pick,name:'Đề ngẫu nhiên #'+st.gen.no,title:'trộn '+src+' đề '+(G.grp.startsWith('10 Mock')?'Mock Tests':G.grp.includes('chính thức')?'chính thức 2025–2026':'cấp xã/phường'),qs:st.gen.pick.map(([a,b])=>TESTS[a].qs[b])}}
  return genCache}
 const VUS=DATA.vus||[];let dangSel=0,baiSel=-1;
 function makeDang(d,b){const D=VUS[d];let pick;
@@ -405,11 +407,37 @@ function renderHome(){
  $('#resumeNote').innerHTML=cur&&!cur.done?`Đang làm dở <b>${esc(curT(cur).name)}</b> (${cur.mode==='thi'?'thi thử':'luyện tập'}, ${cur.ans.filter(a=>a!=null&&a!=='').length}/${cur.ans.length} câu). <a href="#" id="aResume">Làm tiếp</a>`:'';
  if($('#aResume'))$('#aResume').onclick=e=>{e.preventDefault();S=cur;startExam(true)};
  const h=store.get('hist',[]);
- $('#hist').innerHTML=h.length?`<table class="hist"><tr><th>Ngày</th><th>Tên</th><th>Đề</th><th>Kiểu</th><th>Đúng</th><th>Điểm</th><th>Thời gian</th></tr>${h.slice(-15).reverse().map(r=>`<tr><td>${esc(r.d)}</td><td>${esc(r.name||'')}</td><td>${esc(r.de)}</td><td>${r.mode==='thi'?'Thi thử':'Luyện'}</td><td>${r.c}/${r.n}</td><td><b>${r.c*10}</b></td><td>${fmt(r.sec)}</td></tr>`).join('')}</table>`:'Chưa có lần nào.';
+ const hn=histAll?h.length:Math.min(15,h.length);
+ $('#hist').innerHTML=h.length?`<table class="hist"><tr><th>Ngày</th><th>Tên</th><th>Đề</th><th>Kiểu</th><th>Đúng</th><th>Điểm</th><th>Thời gian</th><th></th></tr>${h.map((r,k)=>[r,k]).slice(-hn).reverse().map(([r,k])=>`<tr${r.v?` class="hv" data-h="${k}" title="Bấm để xem lại từng câu"`:''}><td>${esc(r.d)}</td><td>${esc(r.name||'')}</td><td>${esc(r.de)}</td><td>${r.mode==='thi'?'Thi thử':'Luyện'}</td><td>${r.c}/${r.n}</td><td><b>${r.c*10}</b></td><td>${fmt(r.sec)}</td><td>${r.v?'<button class="xem">🔍 Xem lại</button>':'<span class="note" title="Lần làm trước khi có tính năng xem lại nên không lưu đáp án từng câu">—</span>'}</td></tr>`).join('')}</table>${h.length>15?`<p class="note"><a href="#" id="hAll">${histAll?'Thu gọn (15 lần gần nhất)':'Hiện tất cả '+h.length+' lần'}</a></p>`:''}<p class="note">Bấm vào một dòng để xem lại bài: câu nào đúng, sai, bỏ trống và đáp án đúng. (Các lần làm trước ngày 17/12/2026 chỉ lưu điểm nên không xem lại được.)</p>`:'Chưa có lần nào.';
+ document.querySelectorAll('#hist tr.hv').forEach(tr=>tr.onclick=()=>openHist(+tr.dataset.h));
+ if($('#hAll'))$('#hAll').onclick=e=>{e.preventDefault();histAll=!histAll;renderHome()};
  const m=document.querySelector('input[name=mode]:checked').value;$('#timeBox').style.visibility=m==='thi'&&!dang?'visible':'hidden';
 }
 document.querySelectorAll('input[name=mode],input[name=src]').forEach(r=>r.onchange=renderHome);
 $('#genGrp').onchange=()=>{store.set('genK',+$('#genGrp').value);renderHome()};
+let histAll=false;
+/* ---------- lịch sử chi tiết: lưu đáp án từng câu, mở lại màn "Xem lại bài" ---------- */
+function histDetail(){
+ const v={mode:S.mode,name:S.name,ans:S.ans,limit:S.limit,used:S.used};
+ if(S.dang){v.dang={b:S.dang.b,pick:S.dang.pick};v.dn=VUS[S.dang.d].name}
+ else if(S.gen){const tn={};S.gen.pick.forEach(p=>tn[p[0]]=TESTS[p[0]].name);v.gen={no:S.gen.no,pick:S.gen.pick};v.tn=tn}
+ else v.tn=TESTS[S.de].name;
+ return v}
+function saveHist(h){h=h.slice(-100);
+ for(;;){try{localStorage.setItem(LS+'hist',JSON.stringify(h));return}
+  catch(e){/* đầy bộ nhớ: bỏ chi tiết lần cũ nhất trước, giữ điểm */const k=h.findIndex(r=>r.v);if(k>=0&&k<h.length-1)delete h[k].v;else if(h.length>1)h.shift();else return}}}
+function openHist(k){
+ const r=store.get('hist',[])[k],v=r&&r.v;const bad=()=>alert('Không mở được chi tiết lần làm này: bộ đề đã thay đổi so với lúc làm bài.');
+ if(!v)return;
+ const st={de:-1,mode:v.mode,name:v.name,ans:v.ans,locked:[],i:0,limit:v.limit||0,used:v.used||0,done:true,hist:r.d};
+ if(v.dang){const d=VUS.findIndex(D=>D.name===v.dn);if(d<0||!v.dang.pick.every(([b,i])=>VUS[d].bais[b]&&VUS[d].bais[b].qs[i]))return bad();st.dang={d,b:v.dang.b,pick:v.dang.pick}}
+ else if(v.gen){const map={};for(const a in v.tn){const j=TESTS.findIndex(t=>t.name===v.tn[a]);if(j<0)return bad();map[a]=j}
+  const pick=v.gen.pick.map(([a,b])=>[map[a],b]);if(!pick.every(([a,b])=>TESTS[a].qs[b]))return bad();
+  const gk=GEN.findIndex(g=>g.grp===TESTS[pick[0][0]].grp);st.gen={k:gk<0?0:gk,no:v.gen.no,pick}}
+ else{st.de=TESTS.findIndex(t=>t.name===v.tn);if(st.de<0||TESTS[st.de].qs.length!==v.ans.length)return bad()}
+ if(curT(st).qs.length!==v.ans.length)return bad();
+ S=st;$('#bHome').classList.remove('hide');renderRes(false,'all');
+}
 $('#bStart').onclick=()=>{
  const cur=store.get('cur',null);
  if(cur&&!cur.done&&!confirm('Bài đang làm dở sẽ bị bỏ. Bắt đầu bài mới?'))return;
@@ -561,8 +589,8 @@ function finish(timeout){
  S.done=true;store.del('cur');
  const c=score(),n=qs().length,t=curT(S);
  const h=store.get('hist',[]);const d=new Date();
- h.push({d:d.toLocaleDateString('vi-VN')+' '+d.toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'}),name:S.name,de:t.name,mode:S.mode,c,n,sec:S.used});
- store.set('hist',h.slice(-100));
+ h.push({d:d.toLocaleDateString('vi-VN')+' '+d.toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'}),name:S.name,de:t.name,mode:S.mode,c,n,sec:S.used,v:histDetail()});
+ saveHist(h);
  renderRes(timeout,'all');
 }
 function renderRes(timeout,filter){
@@ -571,7 +599,7 @@ function renderRes(timeout,filter){
  $('#clock').classList.add('hide');
  const msg=c>=90?'Xuất sắc! 🏆':c>=75?'Giỏi lắm! 🌟':c>=50?'Khá rồi, cố thêm nhé! 💪':'Mình luyện thêm nhé! 📚';
  let h=`<div class="card"><div class="res"><div class="ring" style="--p:${c/n*100}"><div>${c*10}<small>/ ${n*10} điểm</small></div></div>
-  <div><h2 style="margin:0">${timeout?'⏰ Hết giờ! ':''}${msg}</h2><p>${esc(t.name)} · ${esc(t.title)}${S.name?' · <b>'+esc(S.name)+'</b>':''}</p>
+  <div>${S.hist?`<p class="note" style="margin:0 0 4px">📜 Xem lại lần làm lúc <b>${esc(S.hist)}</b> (${S.mode==='thi'?'thi thử':'luyện tập'})</p>`:''}<h2 style="margin:0">${timeout?'⏰ Hết giờ! ':''}${msg}</h2><p>${esc(t.name)} · ${esc(t.title)}${S.name?' · <b>'+esc(S.name)+'</b>':''}</p>
   <p>Đúng <b>${c}</b> · Sai <b>${wrong}</b> · Bỏ trống <b>${skip}</b> · Thời gian <b>${fmt(S.used)}</b></p>
   <div class="row noprint"><button class="go" id="rAgain">↻ Làm lại đề này</button>${S.gen?'<button class="go" id="rNew">🎲 Đề ngẫu nhiên khác</button>':''}${S.dang?`<button class="go" id="rNext">${S.dang.b<0?'🎲 10 câu khác':S.dang.b+1<VUS[S.dang.d].bais.length?'▶ Bài tiếp theo':'🎲 10 câu ngẫu nhiên'}</button>`:''}<button class="tbtn" id="rHome">⌂ Trang chủ</button><button class="tbtn gh" style="background:var(--chip);color:var(--ink)" onclick="print()">🖨 In kết quả</button></div></div></div></div>
   <div class="card"><h2>Xem lại bài</h2><div class="fil"><button data-f="all">Tất cả (${n})</button><button data-f="bad">Sai & bỏ trống (${wrong+skip})</button><button data-f="listen">Câu nghe</button></div><div id="rvList"></div></div>`;
